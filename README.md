@@ -109,7 +109,7 @@ The ROM recognizes the chip on the VGA card, sets it up for 80x25 color text, an
 | --- | --- | --- |
 | Western Digital / Paradise | WD90C00 (PVGA16 card, 8088 turbo XT) | PVGA1A, WD90C11, WD90C30 |
 | Trident TVGA9000 | TVGA9000i (8088 XT clone, with the ALE change below) | TVGA9000B |
-| Trident TVGA8900 | TVGA8900D: started on an 8088 XT clone with the ALE change below and a test version of this ROM, but was not stable yet | TVGA8900B, TVGA8900D |
+| Trident TVGA8900 | TVGA8900D (8088 XT clone, with the ALE change below) | TVGA8900B, TVGA8900D |
 | Cirrus Logic GD54xx | not yet | GD5402, GD5428 |
 | others (standard registers) | not yet | ET4000AX, OTI-077, RTG3105, RTG3106, IBM VGA |
 
