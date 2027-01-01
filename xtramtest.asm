@@ -84,6 +84,7 @@ section .text ; MARK: __ .text __
 ; Initialization modules
 %include "010_cold_boot.inc"
 %include "030_video.inc"
+%include "040_vga.inc"
 
 xtramtest_start:
 		%include "050_beep.inc"
@@ -91,6 +92,7 @@ xtramtest_start:
 
 		call	scr_clear
 		call 	draw_screen
+		call	vga_show
 
 		; Disable maskable interrupts, and set the direction flag to increment.
 		cli

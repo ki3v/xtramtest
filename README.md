@@ -34,7 +34,9 @@ There are a few different ways to use this ROM, depending on your hardware. Inst
 
 [Supersoft/Landmark Diagnostic ROM's for IBM 5150/5155/5160/5162/5170](https://www.minuszerodegrees.net/supersoft_landmark/Supersoft%20Landmark%20ROM.htm)
 
-When using in the system BIOS ROM socket, this ROM currently only works with IBM MDA (and compatible) cards and IBM CGA (and compatible) cards. It will not work with EGA or VGA (or compatible) cards.  EGA/VGA type cards require their own BIOS routines to initialize, which requires working RAM in the lowest bank.
+When used in the system BIOS ROM socket, this ROM works with IBM MDA, CGA and VGA cards (and compatibles). It does not work with EGA cards, which require their own BIOS routines to initialize, and those need working RAM in the lowest bank.
+
+VGA cards are woken up and initialized directly by this ROM, without running the card's BIOS, so no working RAM is needed. See [VGA support](#vga-support).
 
 I have successfully run the XTRAMTEST ROM in option ROM mode with only an EGA card installed, but your experience may vary.  See below.
 
@@ -94,6 +96,30 @@ This is an easy way to try out the RAM test, or to run it when it is difficult o
 The same disadvantages as running as an option ROM apply to running as a DOS program, only more so.  Your system must be fairly stable to begin with, and able to boot to DOS and load programs from some kind of storage.
 
 As such, this is primarily useful if you have a machine that runs, but you suspect there are marginal or intermittent RAM chips.
+
+## VGA support
+
+The ROM recognizes the chip on the VGA card, sets it up for 80x25 color text, and shows the name of the chip on the second line of the screen. Cards it does not recognize get the standard VGA registers only, which is enough for many of them. The font is read from the card's own ROM.
+
+![VGA on real hardware](img/vga_real_hardware.jpg)
+
+![Trident TVGA9000i on real hardware](img/vga_trident_tvga9000i.jpg)
+
+| Chip | Real hardware | 86Box |
+| --- | --- | --- |
+| Western Digital / Paradise | WD90C00 (PVGA16 card, 8088 turbo XT) | PVGA1A, WD90C11, WD90C30 |
+| Trident TVGA9000 | TVGA9000i (8088 XT clone, with the ALE change below) | TVGA9000B |
+| Trident TVGA8900 | TVGA8900D (8088 XT clone, with the ALE change below) | TVGA8900B, TVGA8900D |
+| Cirrus Logic GD54xx | not yet | GD5402, GD5428 |
+| others (standard registers) | not yet | ET4000AX, OTI-077, RTG3105, RTG3106, IBM VGA |
+
+On Trident cards the ROM tries several video memory configurations. If none of them works, the screen turns red.
+
+A 16-bit card must be able to work in an 8-bit slot. Some need a jumper for that.
+
+### Trident cards in a PC or XT
+
+Many PC and XT boards also pulse the ALE signal (ISA contact B28) during DMA cycles, including memory refresh. Trident TVGA8900 and TVGA9000 cards latch a wrong address when that happens, so they may show no picture in these machines, even with their own BIOS. The fix is on the card: disconnect its ALE input from the bus and connect it to +5 V (we used a 1 kΩ resistor to B29). See the notes of the [ISA Super VGA project](https://github.com/skiselev/isa-super-vga). Our TVGA9000i works in an XT clone with this change.
 
 ## Memory layout of a typical PC/XT clone motherboard
 
