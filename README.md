@@ -103,19 +103,23 @@ The ROM recognizes the chip on the VGA card, sets it up for 80x25 color text, an
 
 ![VGA on real hardware](img/vga_real_hardware.jpg)
 
+![Trident TVGA9000i on real hardware](img/vga_trident_tvga9000i.jpg)
+
 | Chip | Real hardware | 86Box |
 | --- | --- | --- |
 | Western Digital / Paradise | WD90C00 (PVGA16 card, 8088 turbo XT) | PVGA1A, WD90C11, WD90C30 |
-| Trident TVGA9000 | TVGA9000i: no picture yet, being worked on | TVGA9000B |
+| Trident TVGA9000 | TVGA9000i (8088 XT clone, with the ALE change below) | TVGA9000B |
 | Trident TVGA8900 | TVGA8900D: started on an 8088 XT clone with the ALE change below and a test version of this ROM, but was not stable yet | TVGA8900B, TVGA8900D |
 | Cirrus Logic GD54xx | not yet | GD5402, GD5428 |
 | others (standard registers) | not yet | ET4000AX, OTI-077, RTG3105, RTG3106, IBM VGA |
+
+On Trident cards the ROM tries several video memory configurations. If none of them works, the screen turns red.
 
 A 16-bit card must be able to work in an 8-bit slot. Some need a jumper for that.
 
 ### Trident cards in a PC or XT
 
-Many PC and XT boards also pulse the ALE signal (ISA contact B28) during DMA cycles, including memory refresh. Trident TVGA8900 and TVGA9000 cards latch a wrong address when that happens, so they may show no picture in these machines, even with their own BIOS. The fix is on the card: disconnect its ALE input from the bus and connect it to +5 V. See the notes of the [ISA Super VGA project](https://github.com/skiselev/isa-super-vga). On our TVGA9000i, covering contact B28 with tape was enough to get a picture with its own BIOS in an XT clone.
+Many PC and XT boards also pulse the ALE signal (ISA contact B28) during DMA cycles, including memory refresh. Trident TVGA8900 and TVGA9000 cards latch a wrong address when that happens, so they may show no picture in these machines, even with their own BIOS. The fix is on the card: disconnect its ALE input from the bus and connect it to +5 V (we used a 1 kΩ resistor to B29). See the notes of the [ISA Super VGA project](https://github.com/skiselev/isa-super-vga). Our TVGA9000i works in an XT clone with this change.
 
 ## Memory layout of a typical PC/XT clone motherboard
 

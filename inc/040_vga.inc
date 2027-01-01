@@ -32,15 +32,12 @@ tbl_vga_wd:	db 0CEh, 0Fh, 1, 05h				; unlock PR0 - PR4
 
 tbl_vga_t9000:	db 0C4h, 0Bh, 1, 0				; select the 'old' registers
 		db 0C4h, 0Dh, 2, 20h, 0A0h			; old mode control 2 and 1: VGA, 8 bit bus
-		db 0C4h, 07h, 1, 24h
-		db 0D4h, 28h, 2, 04h, 01h
 		db 0
 tbl_vga_t8900:	db 0C4h, 0Bh, 1, 0
 		db 0C4h, 0Dh, 2, 20h, 0A0h
 		db 0D4h, 28h, 2, 04h, 45h
 		db 0
 tbl_vga_t9000b:	db 0D4h, 1Eh, 1, 0
-		db 0D4h, 29h, 1, 0
 		db 0C4h, 0Dh, 1, 0				; new mode control 2: clock as it is
 		db 0
 tbl_vga_t8900b:	db 0D4h, 1Eh, 1, 0
@@ -79,6 +76,11 @@ tbl_vga_text2:	db 0C4h, 02h, 1, 03h				; back to text
 		db 0CEh, 05h, 2, 10h, 0Eh
 		db 0
 tbl_vga_attr:	db 0Ch, 0, 0Fh, 8, 0				; attribute controller 10h - 14h
+
+; Trident memory configurations to try (3C4h index 0Ch): AND and OR value for the power-up setting
+tbl_tmem:	db 0FEh,80h, 1Ch,0A2h, 1Ch,0E2h, 1Ch,0A0h, 1Ch,0C2h, 1Ch,0C0h, 1Ch,82h, 1Ch,80h, 1Ch,0E0h
+		db 1Ch,22h, 1Ch,20h, 1Ch,62h, 1Ch,42h, 1Ch,40h, 1Ch,00h
+TMEM_N		equ	($ - tbl_tmem) / 2
 
 vga_names:	dw vga_name_wd, vga_name_t9000, vga_name_t8900, vga_name_cirrus, vga_name_other
 vga_name_wd:	asciiz "Western Digital / Paradise"
@@ -152,6 +154,21 @@ vga_show:
 section_restore
 ; ---------------------------------------------------------------------------
 
+; Write a value to the hidden command register of the DAC
+%macro dac_command 1
+		mov	dx, 3C8h
+		in	al, dx			; restart the sequence
+		mov	dl, 0C6h
+		in	al, dx
+		in	al, dx
+		in	al, dx
+		in	al, dx
+		mov	al, %1
+		out	dx, al
+		mov	al, 0FFh		; mask
+		out	dx, al
+%endmacro
+
 init_vga:
 		mov	ax, cs
 		mov	ds, ax
@@ -159,16 +176,23 @@ init_vga:
 		xor	cx, cx			; give the card some time after power on
 		loop	$
 
-		; Wake the card up. (On Western Digital cards 0Eh also selects the ROM page with the font.)
-		mov	dx, 46E8h
-		mov	al, 16h			; setup mode
+		; Wake the card up, the same way the card's BIOS does; try twice.
+		mov	bx, 2
+	.wake:	mov	dx, 3C3h
+		xor	ax, ax
 		out	dx, al
+		mov	dx, 46E8h
+		mov	ax, 16h			; setup mode
+		out	dx, ax
 		mov	dx, 102h
-		mov	al, 1			; wake up
-		out	dx, al
+		mov	ax, 1			; wake up
+		out	dx, ax
 		mov	dx, 46E8h
-		mov	al, 0Eh			; normal operation
-		out	dx, al
+		mov	ax, 0Eh			; normal operation
+		out	dx, ax
+		xor	ax, ax
+		mov	dx, 4AE8h
+		out	dx, ax
 
 		; Is there a VGA card? Its 'miscellaneous output' register can be read back.
 		mov	dx, 3C2h
@@ -178,6 +202,10 @@ init_vga:
 		in	al, dx
 		cmp	al, 63h
 		je	.detect
+		xor	cx, cx
+		loop	$
+		dec	bx
+		jnz	.wake
 		jmp	.no_vga
 
 ; ---------------------------------------------------------------------------
@@ -287,19 +315,92 @@ init_vga:
 		dec	dx
 		mov	ax, 820Eh		; new mode control 1: bank 0, index 0Ch unlocked
 		out	dx, ax
+		cmp	sp, VGA_T9000
+		jne	.t_cfg
+		mov	ax, 2407h		; TVGA9000i: connects the built-in DAC. Ignored unless unlocked (above).
+		out	dx, ax
+	.t_cfg:
 		mov	al, 0Ch
 		out	dx, al
 		inc	dx
 		in	al, dx
+		mov	ss, ax			; keep the power-up setting (SS is not used yet)
 		or	al, 0C0h
 		and	al, 0DEh		; slow decode, assume (at least) four DRAM chips
 		cmp	sp, VGA_T8900
 		je	.t_mem
 		or	al, 02h
 	.t_mem:	out	dx, al
-		mov	dl, 0C6h
+		cmp	sp, VGA_T9000
+		je	.t9000
+		mov	dx, 3C6h
 		mov	al, 8Dh			; DAC control, as the card's BIOS does (CRTC 29h bit 0 is set here)
 		out	dx, al
+		jmp	.t_dac_ok
+
+		; TVGA9000i: the same steps as BIOS D4.01E. Registers 28h and 29h hold power-up settings:
+		; change only the bits that the BIOS changes.
+	.t9000:	mov	dx, 3D4h
+		mov	al, 28h
+		out	dx, al
+		inc	dx
+		in	al, dx
+		test	al, 0Ch
+		jnz	.t_28
+		or	al, 04h
+		out	dx, al
+	.t_28:
+		dac_command 0
+		mov	dx, 3D4h
+		mov	al, 29h
+		out	dx, al
+		inc	dx
+		in	al, dx
+		mov	bl, al
+		or	al, 1
+		out	dx, al
+		mov	dx, 3C6h
+		mov	al, 8Dh
+		out	dx, al
+		mov	dx, 3D5h
+		mov	al, bl
+		and	al, 0FEh
+		out	dx, al
+		dac_command 4
+		mov	al, 8Dh
+		out	dx, al
+		mov	al, 0
+		inc	dx
+		out	dx, al
+		mov	al, 0FFh
+		dec	dx
+		out	dx, al
+
+		mov	dx, 3CEh		; clock select (port 3DBh), enabled by index 0Fh bit 2
+		mov	ax, 040Fh
+		out	dx, ax
+		mov	dx, 3C2h
+		mov	al, 67h
+		out	dx, al
+		mov	dx, 3DBh
+		mov	al, 1
+		out	dx, al
+		mov	dx, 3C2h
+		mov	al, 67h
+		out	dx, al
+		mov	dx, 3CEh
+		mov	ax, 000Fh
+		out	dx, ax
+
+		dac_command 10h
+		mov	dx, 3C7h
+		mov	ax, 0008h
+		out	dx, ax
+		dec	dx
+		mov	al, 0
+		out	dx, al
+		dac_command 0
+	.t_dac_ok:
 		mov	si, tbl_vga_t9000b
 		cmp	sp, VGA_T9000
 		je	.t_tab
@@ -320,10 +421,17 @@ init_vga:
 ; Trident: two or (at least) four DRAM chips? Cirrus Logic: 8 or 16 bit video memory?
 ; With the wrong setting, data does not stick.
 ; ---------------------------------------------------------------------------
+		xor	bp, bp
 		cmp	sp, VGA_T9000
-		jb	.mem_ok
+		jae	.mem_go
+		jmp	.mem_ok
+	.mem_go:
 		cmp	sp, VGA_CIRRUS
-		ja	.mem_ok
+		jb	.mem_trident
+		je	.mem_cirrus
+		jmp	.mem_ok
+
+	.mem_cirrus:
 		xor	cx, cx
 		loop	$
 		mov	ax, SEG_CGA_VRAM
@@ -336,28 +444,77 @@ init_vga:
 		stosw
 		stosw
 		cmp	bx, [es:di-6]
-		je	.mem_ok
+		je	.mem_c1
 		mov	dx, 3C4h
-		cmp	sp, VGA_CIRRUS
-		je	.c_mem
-		mov	al, 0Ch
+		mov	ax, 000Fh		; 8 bit
+		out	dx, ax
+	.mem_c1: jmp	.mem_ok
+
+	; Try every setting, first at the speed the board starts with, then with port 61h bit 2 set.
+	.mem_trident:
+		mov	ax, SEG_CGA_VRAM
+		mov	es, ax
+		mov	dx, 3C4h
+		mov	al, 0Fh			; no 16 bit ROM access
 		out	dx, al
 		inc	dx
 		in	al, dx
-		cmp	sp, VGA_T8900
-		jne	.t_two
-		and	al, 9Fh
-	.t_two:	or	al, 20h			; two
+		and	al, 7Fh
 		out	dx, al
-		jmp	.mem_ok
-	.c_mem:	mov	ax, 000Fh		; 8 bit
-		out	dx, ax
+	.m_try:
+		cmp	bp, TMEM_N
+		jne	.m_speed
+		in	al, IO_PPI_B
+		or	al, PPIB_TURBO
+		out	IO_PPI_B, al
+	.m_speed:
+		mov	si, bp
+		cmp	si, TMEM_N
+		jb	.m_set
+		sub	si, TMEM_N
+	.m_set:	shl	si, 1
+		mov	dx, 3C4h
+		mov	al, 0Ch
+		out	dx, al
+		inc	dx
+		mov	ax, ss
+		and	al, [tbl_tmem + si]
+		or	al, [tbl_tmem + si + 1]
+		out	dx, al
+		xor	cx, cx
+		loop	$
+		mov	bl, 0
+	.m_pat:	xor	di, di
+		mov	cx, 4096
+	.m_w:	mov	ax, di
+		xor	al, ah
+		xor	al, bl
+		stosb
+		loop	.m_w
+		xor	di, di
+		mov	cx, 4096
+	.m_r:	mov	ax, di
+		xor	al, ah
+		xor	al, bl
+		scasb
+		loope	.m_r
+		jne	.m_bad
+		not	bl
+		or	bl, bl
+		jnz	.m_pat
+		jmp	.mem_ok			; this one works
+	.m_bad:	inc	bp
+		cmp	bp, TMEM_N * 2
+		jb	.m_try
+		mov	bp, 0FFFFh		; none works
 	.mem_ok:
 
 ; ---------------------------------------------------------------------------
 ; Palette: the 16 CGA colours
 ; ---------------------------------------------------------------------------
-		mov	dx, 3C6h
+		mov	dx, 3C8h
+		in	al, dx
+		mov	dl, 0C6h
 		in	al, dx			; four reads open the hidden command register of some DACs
 		in	al, dx
 		in	al, dx
@@ -389,6 +546,21 @@ init_vga:
 		inc	bx
 		cmp	bl, 16
 		jb	.dac1
+
+		cmp	bp, 0FFFFh		; no working memory setting: make the whole screen red
+		jne	.not_red
+		mov	dx, 3C8h
+		mov	al, 0
+		out	dx, al
+		inc	dx
+		mov	cx, 256
+	.red:	mov	al, 42
+		out	dx, al
+		mov	al, 0
+		out	dx, al
+		out	dx, al
+		loop	.red
+	.not_red:
 
 ; ---------------------------------------------------------------------------
 ; Font: 256 characters of 16 bytes to plane 2 (32 bytes per character)
